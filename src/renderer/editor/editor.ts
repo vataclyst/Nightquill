@@ -59,6 +59,7 @@ export function mount(parent: HTMLElement, open: (id: string) => void) {
   labels.crumbs = (id) => { const path: string[] = []; const walk = (ns: any[], p: string[]): boolean => ns.some((n) => (n.id === id ? (path.push(...p), true) : n.children ? walk(n.children, [...p, n.title]) : false)); for (const r of S.project!.root) if (walk(r.children ?? [], [])) break; return path.join(' \u203a '); };
   on('settings', () => { closeCard(); view.dispatch({ effects: refresh.of(null) }); requestAnimationFrame(() => view.requestMeasure()); });
   on('project', () => { cache.clear(); shown = []; });
+  on('tree', () => { if (S.project && shown.length) view.dispatch({ effects: refresh.of(null) }); }); // pages may have been added, renamed or removed
 }
 function remember() { if (shown.length && !joined) cache.set(shown[0], { state: view.state, scroll: view.scrollSnapshot() }); }
 export function show(id: string | null) {

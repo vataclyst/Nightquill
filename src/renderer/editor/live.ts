@@ -1,9 +1,11 @@
 import { EditorSelection, EditorState, StateEffect, type Extension, type Range } from '@codemirror/state';
 import { Decoration, EditorView, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 import { maskLine, parseInline, parseLine, type Inline, type Line } from '../../shared/markdown';
+import { mentionFinder, type Mention, type Named } from '../../shared/mentions';
+import { docsIn } from '../../shared/tree';
 import { checkLine, checkRepeats, type Hit } from '../../shared/style';
 import { sentences } from '../../shared/text';
-import { S, resolveLink } from '../state';
+import { S, resolveLink, root } from '../state';
 import { tag } from './nlp';
 
 /** Dispatch after a setting changes to redraw decorations. */
@@ -105,6 +107,28 @@ const language = ViewPlugin.fromClass(class {
   }
 }, { decorations: (v) => v.decorations });
 
+// ---------- names of characters, locations and lore ----------
+let namesKey = ''; let finder: (t: string) => Mention[] = () => [];
+/** Names in one line, leaving out links, code and the page being looked at. */
+export function namesIn(text: string): Mention[] {
+  if (!S.project || !S.settings.names || !text.trim()) return [];
+  const pages: Named[] = (['characters', 'locations', 'lore'] as const).flatMap((s) => docsIn(root(s)).filter((d) => d.id !== S.current && d.id !== S.project!.defaults?.[s]).map((d) => ({ id: d.id, title: d.title, section: s })));
+  const key = pages.map((p) => `${p.id}${p.section}${p.title}`).join('\n'); if (key !== namesKey) { namesKey = key; finder = mentionFinder(pages); }
+  const found = finder(maskLine(text)); if (!found.length) return found;
+  const skip: Inline[] = []; const walk = (ns: Inline[]) => { for (const n of ns) if (n.t === 'wikilink' || n.t === 'link' || n.t === 'code') skip.push(n); else if (n.children) walk(n.children); }; walk(parse(text).inl);
+  return found.filter((m) => !skip.some((n) => m.from < n.to && m.to > n.from));
+}
+const names = ViewPlugin.fromClass(class {
+  decorations: DecorationSet;
+  constructor(v: EditorView) { this.decorations = this.build(v); }
+  update(u: ViewUpdate) { if (stale(u)) this.decorations = this.build(u.view); }
+  build(view: EditorView): DecorationSet {
+    if (!S.settings.names) return Decoration.none; const out: Range<Decoration>[] = [];
+    eachLine(view, (t, at) => { for (const m of namesIn(t)) out.push(mark(`nq-name g-${m.pages[0].section}`).range(at + m.from, at + m.to)); });
+    return Decoration.set(out, true);
+  }
+}, { decorations: (v) => v.decorations });
+
 const DIM = Decoration.line({ class: 'nq-dim' }); const DIMP = mark('nq-dimp');
 const focus = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
@@ -127,4 +151,4 @@ const focus = ViewPlugin.fromClass(class {
 /** Keeps the line being typed at the vertical middle of the window. */
 const typewriter = EditorState.transactionExtender.of((tr) => (S.settings.typewriter && (tr.docChanged || tr.selection) && !tr.isUserEvent('select.pointer') ? { effects: EditorView.scrollIntoView(tr.newSelection.main.head, { y: 'center' }) } : null));
 
-export const livePreview: Extension = [live, alignGuard, language, focus, typewriter];
+export const livePreview: Extension = [live, alignGuard, language, names, focus, typewriter];

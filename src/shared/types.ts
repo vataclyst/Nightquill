@@ -52,6 +52,8 @@ export interface Settings {
   pos: { adj: boolean; verb: boolean; noun: boolean; adv: boolean; conj: boolean };
   style: { passive: boolean; filler: boolean; cliche: boolean; repeat: boolean };
   dictTrigger: 'hover' | 'alt' | 'click' | 'off'; dictDelay: number;
+  /** Light up the names of characters, locations and lore in the text. */
+  names: boolean;
   spellcheck: boolean; showAuthorship: boolean;
   binderOpen: boolean; binderWidth: number; sideTab: 'binder' | 'files' | 'plugins';
   /** Folder shown in the Files tab; empty means the one holding the project. Only the main process sets it. */
@@ -68,7 +70,7 @@ export const DEFAULTS: Settings = {
   autoHide: true, hideBinder: false, markdownMarks: 'near',
   pos: { adj: false, verb: false, noun: false, adv: false, conj: false },
   style: { passive: false, filler: false, cliche: false, repeat: false },
-  dictTrigger: 'hover', dictDelay: 650, spellcheck: true, showAuthorship: true,
+  dictTrigger: 'hover', dictDelay: 650, names: true, spellcheck: true, showAuthorship: true,
   binderOpen: true, binderWidth: 260, sideTab: 'binder', filesRoot: '', inspectorOpen: false, backupMinutes: 10,
   plugins: {}, ai: { enabled: false, provider: 'ollama', url: 'http://localhost:11434', model: 'llama3.2', hasKey: false },
   recent: [],

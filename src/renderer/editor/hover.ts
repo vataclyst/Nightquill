@@ -6,7 +6,7 @@ import { matchCase } from '../../shared/text';
 import { api, bridge, defaultPage, newNode, resolveLink, S, section, starter } from '../state';
 import { h, icon } from '../dom';
 import { hintAt } from './nlp';
-import { parse } from './live';
+import { namesIn, parse } from './live';
 
 const POS: Record<Pos, string> = { noun: 'noun', verb: 'verb', adj: 'adjective', adv: 'adverb' };
 let card: HTMLElement | null = null; let range: { from: number; to: number } | null = null; let timer: any; let hide: any; let seq = 0; let typedAt = 0;
@@ -22,6 +22,7 @@ export function wordRange(v: EditorView, pos: number): { from: number; to: numbe
   return b > a && /\p{L}/u.test(m.slice(a, b)) ? { from: l.from + a, to: l.from + b, word: m.slice(a, b) } : null;
 }
 function linkAt(v: EditorView, pos: number) { const l = v.state.doc.lineAt(pos); let r: { from: number; to: number; target: string } | null = null; const walk = (ns: Inline[]) => ns.forEach((n) => { if (n.t === 'wikilink' && pos >= l.from + n.from && pos <= l.from + n.to) r = { from: l.from + n.from, to: l.from + n.to, target: n.value! }; if (n.children) walk(n.children); }); walk(parse(l.text).inl); return r as { from: number; to: number; target: string } | null; }
+function nameAt(v: EditorView, pos: number) { const l = v.state.doc.lineAt(pos); const m = namesIn(l.text).find((x) => pos >= l.from + x.from && pos <= l.from + x.to); return m ? { from: l.from + m.from, to: l.from + m.to, pages: m.pages } : null; }
 function hrefAt(v: EditorView, pos: number) { const l = v.state.doc.lineAt(pos); return parse(l.text).inl.find((n) => n.t === 'link' && pos >= l.from + n.from && pos <= l.from + n.to)?.value ?? null; }
 
 function show(v: EditorView, r: { from: number; to: number }, body: HTMLElement, cls: string, pin = false) {
@@ -69,6 +70,10 @@ function preview(v: EditorView, r: { from: number; to: number; target: string })
   show(v, r, h('div', { class: 'lk' }, h('header', null, h('b', null, n.title), h('i', null, SECTIONS.find((s) => s.id === section(n.id))!.singular)), n.synopsis && h('p', { class: 'syn' }, n.synopsis), text.trim() ? body : h('p', { class: 'none' }, 'Nothing written here yet.'), h('footer', null, h('button', { type: 'button', onclick: () => { closeCard(); openDoc(n.id); } }, 'Open page'))), 'link');
 }
 
+/** The small dropdown under a name that was clicked. */
+function nameMenu(v: EditorView, m: NonNullable<ReturnType<typeof nameAt>>) {
+  seq++; show(v, m, h('div', { role: 'menu' }, m.pages.map((p) => h('button', { type: 'button', role: 'button', onmousedown: (e: Event) => e.preventDefault(), onclick: () => { closeCard(); openDoc(p.id); } }, icon({ characters: 'person', locations: 'place', lore: 'lore' }[p.section as 'lore'], 14), h('span', null, `Go to ${p.title}`), h('small', null, SECTIONS.find((s) => s.id === p.section)!.singular)))), 'names', true);
+}
 export function attachHover(v: EditorView, open: (id: string) => void) {
   openDoc = open; const dom = v.contentDOM;
   const at = (e: MouseEvent) => { const p = v.posAtCoords({ x: e.clientX, y: e.clientY }); if (p == null) return null; const c = v.coordsAtPos(p); if (!c || e.clientY < c.top - 2 || e.clientY > c.bottom + 2 || Math.abs(e.clientX - c.left) > 40) return null; return p; };
@@ -79,15 +84,20 @@ export function attachHover(v: EditorView, open: (id: string) => void) {
     const p = at(e); if (range && p != null && p >= range.from && p <= range.to) { clearTimeout(hide); return; } if (card) leave(); if (p == null) return;
     const lk = linkAt(v, p); const t = S.settings.dictTrigger;
     if (lk) { timer = setTimeout(() => preview(v, lk), 300); return; }
+    if (t === 'hover' && nameAt(v, p)) return; // names have their own dropdown
     if (t === 'hover' || (t === 'alt' && e.altKey)) timer = setTimeout(() => { if (v.state.selection.main.empty) lookup(v, p); }, t === 'alt' ? 80 : S.settings.dictDelay);
   });
   dom.addEventListener('mouseleave', () => { clearTimeout(timer); if (card) leave(); });
   dom.addEventListener('mousedown', (e) => {
     closeCard(); const p = at(e); if (p == null || !(e.ctrlKey || e.metaKey)) return;
     const lk = linkAt(v, p); if (lk) { e.preventDefault(); e.stopPropagation(); const n = resolveLink(lk.target); if (n) open(n.id); else preview(v, lk); return; }
+    const nm = nameAt(v, p); if (nm?.pages.length === 1) { e.preventDefault(); e.stopPropagation(); open(nm.pages[0].id); return; }
     const u = hrefAt(v, p); if (u) { e.preventDefault(); e.stopPropagation(); api.invoke('app:link', u); }
   }, true);
-  dom.addEventListener('click', (e) => { if (S.settings.dictTrigger === 'click' && !e.ctrlKey && v.state.selection.main.empty) { const p = at(e); if (p != null && !linkAt(v, p)) lookup(v, p); } });
+  dom.addEventListener('click', (e) => {
+    if (!e.ctrlKey && !e.metaKey && v.state.selection.main.empty) { const p = at(e); const m = p != null && !linkAt(v, p) && nameAt(v, p); if (m) return nameMenu(v, m); }
+    if (S.settings.dictTrigger === 'click' && !e.ctrlKey && v.state.selection.main.empty) { const p = at(e); if (p != null && !linkAt(v, p)) lookup(v, p); }
+  });
   dom.addEventListener('keydown', (e) => { if (e.key === 'Alt') return; typedAt = Date.now(); clearTimeout(timer); if (card) { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); } closeCard(); } }, true);
   v.scrollDOM.addEventListener('scroll', () => { if (card) closeCard(); });
   document.addEventListener('mousedown', (e) => { if (card && !card.contains(e.target as Node) && !dom.contains(e.target as Node)) closeCard(); });

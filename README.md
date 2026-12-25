@@ -34,6 +34,10 @@ Ctrl+\ shows or hides it.
 
 **Synonyms:** rest the pointer on a word, right-click it, or press Synonyms in the toolbar.
 
+## Names in your text
+
+Names of your characters, locations and lore light up as you write. Click one, then **Go to** in the dropdown, to open its page; Ctrl+click goes straight there. Characters are also found by a single name ("Vico" for "Vico Rio"). For the dictionary card on a highlighted word, right-click it. Turn this off in Settings > Words > Highlight names.
+
 ## Markdown extras
 
 Each line is a paragraph. Besides the usual Markdown: `==highlight=={.blue}`, `[text]{font="Lora"}`, `<u>underline</u>`, `A line {.center}`, `[[Page|shown text]]`, `#tag`, `[^1]` and `^[inline]` footnotes, `<!-- private note -->`.
