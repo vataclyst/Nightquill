@@ -2,7 +2,7 @@ import type { ExportItem, ExportOptions, OpenedProject, PluginInfo, Settings, Sn
 import { docsIn, walk } from '../shared/tree';
 import { countWords } from '../shared/text';
 import { dialog, h, icon, toast } from './dom';
-import { api, flush, flushSettings, loadProject, newNode, node, replaceText, root, S, set, touchTree } from './state';
+import { api, flush, flushSettings, hasUnsaved, loadProject, newNode, node, replaceText, root, S, set, touchTree } from './state';
 import { extra, FONTS, THEMES } from './themes';
 import * as P from './plugins';
 
@@ -74,13 +74,18 @@ export function exportDialog(pick?: string) {
   const d = dialog('Export', [f], 'wide'); sync();
 }
 export async function importFiles() {
-  try { const fs = await api.invoke<{ title: string; parts: { title: string; text: string }[] }[]>('import:pick'); if (!fs.length) return; let first = ''; let n = 0;
+  try { const fs = await api.invoke<Imported[]>('import:pick'); if (!fs.length) return; return addImported(fs); } catch (e: any) { toast(`Import failed: ${e.message}`, 'error'); }
+}
+interface Imported { title: string; parts: { title: string; text: string }[] }
+/** Adds read files to the manuscript, a folder for each one that has chapters. Returns what to open. */
+export function addImported(fs: Imported[]): string {
+  let first = ''; let n = 0;
     for (const f of fs) { const many = f.parts.length > 1; const parent = many ? newNode('folder', f.title, 'manuscript').id : 'manuscript'; for (const p of f.parts) { const x = newNode('doc', p.title, parent, undefined, p.text); first ||= many ? parent : x.id; n++; } }
-    toast(`Imported ${n} ${n === 1 ? 'page' : 'pages'}.`); return first; } catch (e: any) { toast(`Import failed: ${e.message}`, 'error'); }
+    toast(`Imported ${n} ${n === 1 ? 'page' : 'pages'}.`); return first;
 }
 
 // ---------- welcome ----------
-export async function openProject(f: () => Promise<OpenedProject | null>): Promise<boolean> { try { await flush(); const o = await f(); if (!o) return false; loadProject(o); return true; } catch (e: any) { toast(e.message, 'error'); return false; } }
+export async function openProject(f: () => Promise<OpenedProject | null>): Promise<boolean> { try { await flush(); if (S.project && hasUnsaved()) throw new Error('Your last changes are still being saved. Try again in a moment.'); const o = await f(); if (!o) return false; loadProject(o); return true; } catch (e: any) { toast(e.message, 'error'); return false; } }
 export async function newProjectDialog() {
   let parent: string = await api.invoke('project:home'); const t = h('input', { type: 'text', 'aria-label': 'Title', placeholder: 'What\u2019s it called?', required: true }), a = h('input', { type: 'text', 'aria-label': 'Author', placeholder: 'Optional' }), w = h('code', null, parent);
   const d = dialog('New project', [h('form', { onsubmit: async (e: Event) => { e.preventDefault(); const ok = await openProject(() => api.invoke('project:create', { title: t.value.trim(), author: a.value.trim(), parent })); if (ok) { d.close(); if (!docsIn(root('manuscript')).length) { const ch = newNode('folder', 'Chapter 1', 'manuscript'); const s = newNode('doc', 'Scene 1', ch.id); document.dispatchEvent(new CustomEvent('go', { detail: s.id })); } } } }, h('label', { class: 'fld' }, h('span', null, 'Title'), t), h('label', { class: 'fld' }, h('span', null, 'Author'), a), h('div', { class: 'fld' }, h('span', null, 'Saved in'), h('div', { class: 'where' }, w, h('button', { type: 'button', onclick: async () => { const p = await api.invoke('project:pick-parent'); if (p) { parent = p; w.textContent = p; } } }, 'Change'))), h('div', { class: 'acts' }, h('button', { type: 'submit', class: 'primary' }, 'Create')))], 'small'); t.focus();

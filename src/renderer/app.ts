@@ -2,7 +2,7 @@ import type { OpenedProject, Settings, Task, TaskView } from '../shared/types';
 import { docsIn, uid } from '../shared/tree';
 import { findTasks, readingTime, stats, taskEdit, type Stats } from '../shared/text';
 import { $, add, ask, closeMenus, h, icon, iconBtn, menu, popover, toast, type Item } from './dom';
-import { allDocs, api, emit, flush, flushSettings, hasUnsaved, loadProject, node, on, replaceText, root, S, section, set, settingsPending, totalWords, touchTree } from './state';
+import { allDocs, api, emit, flush, flushSettings, hasUnsaved, isDefault, loadProject, node, on, replaceText, root, S, section, set, settingsPending, totalWords, touchTree } from './state';
 import { applyTheme, FONTS } from './themes';
 import * as B from './binder';
 import * as V from './views';
@@ -10,11 +10,20 @@ import * as D from './dialogs';
 import * as P from './plugins';
 import * as E from './editor/editor';
 import * as C from './editor/commands';
-import { closeCard, lookup } from './editor/hover';
+import { closeCard, lookupAt, lookupHere } from './editor/hover';
+import { drawFiles, initFiles } from './files';
+import { drawPlugins, initPlugPane } from './plugpane';
 import { drawAi, drawInspector } from './panels';
 import { click } from './sounds';
 
 const flip = (k: 'typewriter' | 'sounds' | 'binderOpen' | 'inspectorOpen') => set({ [k]: !S.settings[k] } as Partial<Settings>);
+const synonyms = () => { if (S.view !== 'editor') setView('editor'); if (!E.shown.length || !lookupHere(E.view)) toast('Click on a word in your page first, then try again.'); };
+// ---------- sidebar ----------
+const SIDE: [Settings['sideTab'], string][] = [['binder', 'Binder'], ['files', 'Files'], ['plugins', 'Plugins']]; let sideWas = '';
+function side() {
+  const t = S.settings.sideTab; for (const [k] of SIDE) $(`#sp-${k}`).hidden = k !== t; document.querySelectorAll<HTMLElement>('#sidetabs button').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.side === t)));
+  const now = `${t}${S.settings.binderOpen}${!!S.project}`; if (now !== sideWas) { sideWas = now; drawFiles(); drawPlugins(); }
+}
 // ---------- navigation ----------
 function open(id: string) { if (!node(id)) return; S.current = id; S.project!.lastOpen = id; touchTree(true); if (S.view === 'graph' || (S.view === 'board' && node(id)!.type === 'doc')) S.view = 'editor'; E.show(id); emit('view'); if (S.view === 'editor' && E.shown.length) E.view.focus(); }
 function setView(v: typeof S.view) { S.view = v; emit('view'); }
@@ -32,7 +41,7 @@ function look() {
   const s = S.settings; applyTheme(s); const r = document.documentElement.style; const set1 = (k: string, v: string) => r.setProperty(k, v);
   set1('--font', `"${s.font.replace(/["\\]/g, '')}"`); set1('--size', `${s.fontSize}px`); set1('--lh', String(s.lineHeight)); set1('--gap', `${s.paraSpacing}em`); set1('--pw', `${s.pageWidth}px`); set1('--ml', `${s.marginLeft}px`); set1('--mr', `${s.marginRight}px`); set1('--bw', `${s.binderWidth}px`);
   const b = document.body; b.dataset.align = s.pageAlign; b.classList.toggle('typewriter', s.typewriter); b.classList.toggle('hide-ai', !s.showAuthorship); b.classList.toggle('fade-binder', s.hideBinder); b.classList.toggle('focusing', s.focus !== 'off'); if (!s.autoHide) b.classList.remove('typing');
-  $('#binder').hidden = !s.binderOpen || !S.project; toolbarState(); drawInspector(open); drawAi(); requestAnimationFrame(handles);
+  $('#binder').hidden = !s.binderOpen || !S.project; side(); toolbarState(); drawInspector(open); drawAi(); requestAnimationFrame(handles);
 }
 /** Lines at each side of the page that can be dragged to change the margins. */
 function handles() {
@@ -68,6 +77,7 @@ function toolbar() {
     (['left', 'center', 'right', 'justify'] as const).map((a) => iconBtn(a, a === 'justify' ? 'Justify' : a === 'center' ? 'Centre' : `Align ${a}`, () => C.setAlign(v(), a), { ...hold, 'data-al': a })), h('hr'),
     iconBtn('ul', 'Bulleted list', () => C.setBlock(v(), 'ul'), hold), iconBtn('ol', 'Numbered list', () => C.setBlock(v(), 'ol'), hold), iconBtn('task', 'To-do', () => C.setBlock(v(), 'task'), hold), h('hr'),
     iconBtn('break', 'Scene break', () => C.sceneBreak(v()), hold), iconBtn('note', 'Footnote', () => C.footnote(v()), hold), iconBtn('link', 'Web link (Ctrl+K)', addLink, hold), h('span', { class: 'grow' }),
+    h('button', { type: 'button', id: 'syn', class: 'dd', title: 'Synonyms and definition for the word at the cursor (Ctrl+Shift+D)', ...hold, onclick: synonyms }, 'Synonyms'),
     drop('Grammar', 'gram', 'Colour parts of speech and flag style problems', (a) => menu(a, [{ head: 'Colour' }, ...posItems(), { head: 'Underline' }, ...styleItems()])),
     drop('Focus', 'foc', 'Focus and typewriter modes', (a) => menu(a, [...(['off', 'sentence', 'paragraph'] as const).map((f) => ({ label: f === 'off' ? 'No focus' : `${cap(f)} focus`, checked: S.settings.focus === f, run: () => set({ focus: f }) })), '-', { label: 'Typewriter scrolling', checked: S.settings.typewriter, run: () => flip('typewriter') }, { label: 'Typewriter sounds', checked: S.settings.sounds, run: () => flip('sounds') }])),
   ]);
@@ -92,7 +102,7 @@ function saveState() { const e = $('#save'); e.className = S.saveState; e.textCo
 
 // ---------- tasks shared with the floating window ----------
 let tkT: any; const pushTasks = () => { clearTimeout(tkT); tkT = setTimeout(() => api.invoke('tasks:push', taskView()), 60); };
-const taskView = (): TaskView => { if (!S.project) return { project: null, docs: [], current: null, tasks: [], manuscript: [] }; const ds = allDocs(); return { project: S.project.title, current: E.currentDoc(), tasks: S.project.tasks, docs: docsIn(root('manuscript')).map((d) => ({ id: d.id, title: d.title })), manuscript: ds.map((d) => ({ docId: d.id, title: d.title, items: findTasks(S.docs.get(d.id) ?? '') })).filter((x) => x.items.length) }; };
+const taskView = (): TaskView => { if (!S.project) return { project: null, docs: [], current: null, tasks: [], manuscript: [] }; const ds = allDocs(); return { project: S.project.title, current: E.currentDoc(), tasks: S.project.tasks, docs: docsIn(root('manuscript')).map((d) => ({ id: d.id, title: d.title })), manuscript: ds.filter((d) => !isDefault(d.id)).map((d) => ({ docId: d.id, title: d.title, items: findTasks(S.docs.get(d.id) ?? '') })).filter((x) => x.items.length) }; };
 const under = (ts: Task[], i: number) => { let j = i + 1; while (j < ts.length && ts[j].depth > ts[i].depth && ts[j].docId === ts[i].docId) j++; return j; };
 function taskAction(a: any) {
   if (!S.project) return; const ts = S.project.tasks; const i = ts.findIndex((t) => t.id === a.id);
@@ -112,11 +122,11 @@ const cmds: Cmd[] = [
   { id: 'palette', name: 'Find a command or page', key: 'Ctrl+P', run: palette }, { id: 'scene', name: 'New scene', key: 'Ctrl+N', run: () => { set({ binderOpen: true }); B.create('doc', 'Untitled scene', msNear()); } }, { id: 'chapter', name: 'New chapter', key: 'Ctrl+Shift+N', run: () => { set({ binderOpen: true }); B.create('folder', 'Untitled chapter', root('manuscript')); } },
   { id: 'save', name: 'Save now', key: 'Ctrl+S', run: async () => { await flush(); if (S.saveState === 'saved') toast('Saved. Nightquill also does this every time you pause.'); } }, { id: 'export', name: 'Export\u2026', key: 'Ctrl+E', run: () => D.exportDialog() }, { id: 'export-this', name: 'Export this page or chapter\u2026', run: () => D.exportDialog(S.current ?? undefined) },
   { id: 'import', name: 'Import Word, Markdown or text\u2026', run: async () => { const f = await D.importFiles(); if (f) open(f); } }, { id: 'new', name: 'New project\u2026', run: D.newProjectDialog, home: true }, { id: 'open', name: 'Open project\u2026', key: 'Ctrl+O', run: () => D.openProject(() => api.invoke('project:pick')), home: true }, { id: 'close', name: 'Close project', run: async () => { await flush(); if (hasUnsaved()) return toast('Still saving. Try again in a moment.', 'error'); S.project = null; S.current = null; E.show(null); emit('project'); } },
-  { id: 'find', name: 'Find and replace', key: 'Ctrl+F', run: () => { setView('editor'); E.find(); } }, { id: 'define', name: 'Look up the word at the cursor', key: 'Ctrl+Shift+D', run: () => lookup(E.view, E.view.state.selection.main.head, true) },
+  { id: 'find', name: 'Find and replace', key: 'Ctrl+F', run: () => { setView('editor'); E.find(); } }, { id: 'define', name: 'Synonyms and definition for the word at the cursor', key: 'Ctrl+Shift+D', run: synonyms },
   { id: 'v-edit', name: 'Go to: page', key: 'Alt+1', run: () => setView('editor') }, { id: 'v-board', name: 'Go to: corkboard', key: 'Alt+2', run: () => setView('board') }, { id: 'v-graph', name: 'Go to: relationship graph', key: 'Alt+3', run: () => setView('graph') }, { id: 'whole', name: 'Read the whole manuscript as one page', key: 'Ctrl+Shift+M', run: () => { S.view = 'editor'; open('manuscript'); } },
-  { id: 'binder', name: 'Show or hide the binder', key: 'Ctrl+\\', run: () => flip('binderOpen') }, { id: 'details', name: 'Show or hide details', key: 'Ctrl+Shift+I', run: () => flip('inspectorOpen') }, { id: 'tasks', name: 'Show or hide the task window', key: 'Ctrl+Shift+K', run: () => api.invoke('win:tasks') }, { id: 'yt', name: 'Show or hide the YouTube player', key: 'Ctrl+Shift+Y', run: () => api.invoke('win:yt') },
+  { id: 'binder', name: 'Show or hide the sidebar', key: 'Ctrl+\\', run: () => flip('binderOpen') }, { id: 'files', name: 'Files around this project', key: 'Ctrl+Shift+E', run: () => set({ binderOpen: true, sideTab: 'files' }) }, { id: 'details', name: 'Show or hide details', key: 'Ctrl+Shift+I', run: () => flip('inspectorOpen') }, { id: 'tasks', name: 'Show or hide the task window', key: 'Ctrl+Shift+K', run: () => api.invoke('win:tasks') }, { id: 'yt', name: 'Show or hide the YouTube player', key: 'Ctrl+Shift+Y', run: () => api.invoke('win:yt') },
   { id: 'focus', name: 'Next focus mode', key: 'Ctrl+Shift+F', run: () => { const o = ['off', 'sentence', 'paragraph'] as const; const f = o[(o.indexOf(S.settings.focus) + 1) % 3]; set({ focus: f }); toast(f === 'off' ? 'Focus off' : `${cap(f)} focus`); } }, { id: 'typewriter', name: 'Typewriter scrolling', key: 'Ctrl+Shift+T', run: () => { flip('typewriter'); toast(S.settings.typewriter ? 'Typewriter scrolling on' : 'Typewriter scrolling off'); } }, { id: 'sounds', name: 'Typewriter sounds', run: () => flip('sounds') },
-  { id: 'grammar', name: 'Colour all parts of speech on or off', key: 'Ctrl+Shift+G', run: () => { const on1 = !Object.values(S.settings.pos).some(Boolean); set({ pos: { adj: on1, verb: on1, noun: on1, adv: on1, conj: on1 } }); } }, { id: 'full', name: 'Full screen', key: 'F11', run: () => api.invoke('win:full'), home: true }, { id: 'settings', name: 'Settings', key: 'Ctrl+,', run: () => D.settingsDialog(), home: true }, { id: 'backups', name: 'Backups', run: () => D.settingsDialog('backup') }, { id: 'plugins', name: 'Plugins', run: () => D.settingsDialog('plugins') }, { id: 'folder', name: 'Open the project folder', run: () => api.invoke('project:reveal') }, { id: 'link', name: 'Add a web link', key: 'Ctrl+K', run: addLink }, { id: 'break', name: 'Insert a scene break', run: () => C.sceneBreak(E.view) }, { id: 'note', name: 'Insert a footnote', run: () => C.footnote(E.view) },
+  { id: 'grammar', name: 'Colour all parts of speech on or off', key: 'Ctrl+Shift+G', run: () => { const on1 = !Object.values(S.settings.pos).some(Boolean); set({ pos: { adj: on1, verb: on1, noun: on1, adv: on1, conj: on1 } }); } }, { id: 'full', name: 'Full screen', key: 'F11', run: () => api.invoke('win:full'), home: true }, { id: 'settings', name: 'Settings', key: 'Ctrl+,', run: () => D.settingsDialog(), home: true }, { id: 'backups', name: 'Backups', run: () => D.settingsDialog('backup') }, { id: 'plugins', name: 'Plugins', run: () => set({ binderOpen: true, sideTab: 'plugins' }) }, { id: 'folder', name: 'Open the project folder', run: () => api.invoke('project:reveal') }, { id: 'link', name: 'Add a web link', key: 'Ctrl+K', run: addLink }, { id: 'break', name: 'Insert a scene break', run: () => C.sceneBreak(E.view) }, { id: 'note', name: 'Insert a footnote', run: () => C.footnote(E.view) },
   ...(['p', 'h1', 'h2', 'h3'] as const).map((b, i) => ({ id: b, name: i ? `Heading ${i}` : 'Body text', key: `Ctrl+${i}`, run: () => C.setBlock(E.view, b) })),
 ];
 const run = (id: string) => cmds.find((c) => c.id === id)!.run();
@@ -137,10 +147,10 @@ function appMenu(a: HTMLElement) { const c = (id: string): Item => { const x = c
 // ---------- start ----------
 async function start() {
   const { settings } = await api.invoke<{ settings: Settings }>('settings:get'); S.settings = settings;
-  add($('#tl'), [iconBtn('menu', 'Menu', (e) => appMenu(e.currentTarget as HTMLElement)), iconBtn('page', 'Binder (Ctrl+\\)', () => flip('binderOpen'), { id: 'bindbtn' })]);
+  add($('#tl'), [iconBtn('menu', 'Menu', (e) => appMenu(e.currentTarget as HTMLElement)), iconBtn('page', 'Sidebar (Ctrl+\\)', () => flip('binderOpen'), { id: 'bindbtn' })]);
   add($('#views'), ([['editor', 'page', 'Page (Alt+1)'], ['board', 'board', 'Corkboard (Alt+2)'], ['graph', 'graph', 'Relationship graph (Alt+3)']] as const).map(([v, i, t]) => iconBtn(i, t, () => setView(v), { 'data-v': v })));
   add($('#tr'), [iconBtn('spark', 'Assistant', () => { $('#ai').hidden = !$('#ai').hidden; }, { id: 'aibtn', hidden: true }), iconBtn('task', 'Task window (Ctrl+Shift+K)', () => run('tasks'), { id: 'tkbtn' }), iconBtn('play', 'YouTube player (Ctrl+Shift+Y)', () => run('yt'), { id: 'ytbtn' }), iconBtn('info', 'Details (Ctrl+Shift+I)', () => flip('inspectorOpen')), iconBtn('gear', 'Settings (Ctrl+,)', () => D.settingsDialog()), h('span', { class: 'wc3' }, iconBtn('min', 'Minimise', () => api.invoke('win:min')), iconBtn('max', 'Maximise', () => api.invoke('win:max')), iconBtn('close', 'Close', () => api.invoke('win:close'), { id: 'quit' }))]);
-  E.mount($('#editor'), open); toolbar(); B.initBinder(open); dragHandle($('#hl'), 'l'); dragHandle($('#hr'), 'r'); $('#goals').onclick = goals;
+  E.mount($('#editor'), open); toolbar(); B.initBinder(open); initFiles(open); initPlugPane(synonyms); add($('#sidetabs'), SIDE.map(([k, label]) => h('button', { type: 'button', role: 'tab', 'data-side': k, onclick: () => set({ sideTab: k }) }, label))); dragHandle($('#hl'), 'l'); dragHandle($('#hr'), 'r'); $('#goals').onclick = goals;
   E.keyListeners.add((k) => { click(k); if (S.settings.autoHide) document.body.classList.add('typing'); });
   document.addEventListener('mousemove', (e) => { if (document.body.classList.contains('typing') && (e.clientY < 90 || e.clientY > innerHeight - 50 || e.clientX < 60 || e.clientX > innerWidth - 50)) document.body.classList.remove('typing'); }); document.addEventListener('focusin', (e) => { if (!(e.target as HTMLElement).closest?.('#editor')) document.body.classList.remove('typing'); });
   document.addEventListener('keydown', keys, true); document.addEventListener('go', (e) => open((e as CustomEvent).detail)); new ResizeObserver(() => handles()).observe($('#page')); new ResizeObserver(() => handles()).observe(E.view.contentDOM);
@@ -148,7 +158,7 @@ async function start() {
   let dT: any; on('settings', look); on('save', saveState); on('doc', () => { statusSoon(); pushTasks(); clearTimeout(dT); dT = setTimeout(() => drawInspector(open), 700); }); on('view', drawView); let last: string | null = null;
   on('selection', () => { toolbarState(); if (S.project) statusSoon(); const d = E.currentDoc(); if (d !== last) { last = d; drawInspector(open); pushTasks(); } }); on('tree', () => { if (S.current && !node(S.current)) S.current = 'manuscript'; E.resync(); drawView(); pushTasks(); });
   on('project', () => { if (S.project) { const p = S.project; const f = p.lastOpen && node(p.lastOpen) ? p.lastOpen : docsIn(root('manuscript'))[0]?.id ?? 'manuscript'; S.current = f; E.show(f); } look(); emit('view'); saveState(); pushTasks(); if (S.project) E.view.focus(); });
-  api.on('settings:changed', (s: Settings) => { if (!settingsPending() && JSON.stringify(s) !== JSON.stringify(S.settings)) { S.settings = s; emit('settings'); } }); api.on('tasks:action', taskAction); api.on('app:warn', (m: string) => toast(m, 'error')); api.on('project:check', async () => {
+  api.on('settings:changed', (s: Settings) => { if (!settingsPending() && JSON.stringify(s) !== JSON.stringify(S.settings)) { S.settings = s; emit('settings'); } }); api.on('tasks:action', taskAction); api.on('dict:at', (x: number, y: number) => { if (!lookupAt(E.view, x, y)) toast('Right-click directly on a word to see its synonyms.'); }); api.on('app:warn', (m: string) => toast(m, 'error')); api.on('project:check', async () => {
     // Our own edits go to disk first; if the file also changed elsewhere, that version is kept aside.
     await flush(); if (!S.project || hasUnsaved()) return; const c = await api.invoke<Record<string, string>>('project:external'); let n = 0; for (const id in c) { if (S.docs.get(id) !== c[id]) { replaceText(id, c[id]); n++; } } if (n) toast(`${n === 1 ? 'A page was' : `${n} pages were`} changed by another program, and reloaded.`); });
   const aux = (k: string, v: boolean) => $(k === 'tasks' ? '#tkbtn' : '#ytbtn').setAttribute('aria-pressed', String(v)); api.on('win:aux', aux); api.invoke('win:aux-state').then((s) => { aux('tasks', s.tasks); aux('yt', s.yt); });

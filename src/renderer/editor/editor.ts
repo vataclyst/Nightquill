@@ -6,7 +6,7 @@ import { openSearchPanel, search, searchKeymap } from '@codemirror/search';
 import { SECTIONS } from '../../shared/types';
 import { tags } from '../../shared/markdown';
 import { docsIn } from '../../shared/tree';
-import { allDocs, bridge, emit, node, on, S, section, setDoc, touchTree } from '../state';
+import { allDocs, bridge, emit, isDefault, node, on, S, section, setDoc, touchTree } from '../state';
 import { aiField, authorship, setAi } from './authorship';
 import { enter, indent, wrap } from './commands';
 import { attachHover, closeCard } from './hover';
@@ -21,7 +21,7 @@ const cache = new Map<string, { state: EditorState; scroll: StateEffect<any> }>(
 
 function complete(c: CompletionContext) {
   const m = c.matchBefore(/\[\[[^\]\n|]*/);
-  if (m) return { from: m.from + 2, options: allDocs().map((n) => { const s = section(n.id)!; return { label: n.title, detail: SECTIONS.find((x) => x.id === s)!.singular, boost: s === 'manuscript' ? -20 : 0, apply: (v: EditorView, _c: any, from: number, to: number) => { const after = v.state.sliceDoc(to, to + 2) === ']]'; const ins = n.title + (after ? '' : ']]'); v.dispatch({ changes: { from, to, insert: ins }, selection: { anchor: from + n.title.length + 2 }, userEvent: 'input.complete' }); } }; }), validFor: /^[^\]\n|]*$/ };
+  if (m) return { from: m.from + 2, options: allDocs().filter((n) => !isDefault(n.id)).map((n) => { const s = section(n.id)!; return { label: n.title, detail: SECTIONS.find((x) => x.id === s)!.singular, boost: s === 'manuscript' ? -20 : 0, apply: (v: EditorView, _c: any, from: number, to: number) => { const after = v.state.sliceDoc(to, to + 2) === ']]'; const ins = n.title + (after ? '' : ']]'); v.dispatch({ changes: { from, to, insert: ins }, selection: { anchor: from + n.title.length + 2 }, userEvent: 'input.complete' }); } }; }), validFor: /^[^\]\n|]*$/ };
   const t = c.matchBefore(/(?:^|\s)#[\p{L}][\p{L}\p{N}_/-]*/u); if (!t) return null;
   const typed = t.text.trim().slice(1).toLowerCase(); const all = new Set<string>(); for (const d of allDocs()) for (const x of tags(S.docs.get(d.id) ?? '')) if (x !== typed) all.add(x);
   return all.size ? { from: t.to - typed.length, options: [...all].map((label) => ({ label })) } : null;

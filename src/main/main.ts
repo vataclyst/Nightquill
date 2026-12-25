@@ -2,11 +2,13 @@ import { app, BrowserWindow, dialog, ipcMain, Menu, safeStorage, screen, session
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { DEFAULTS, type ExportOptions, type Project, type Settings, type TaskView } from '../shared/types';
+import { DEFAULTS, type ExportOptions, type PluginKind, type Project, type Settings, type TaskView } from '../shared/types';
 import { parseYouTube, ytUrl, type YtTarget } from '../shared/youtube';
 import { ask, type AskInput } from './ai';
 import { exportDocx, exportEpub, exportHtml, exportMd, exportTxt } from './exporters';
+import { inside, listDir } from './files';
 import { importFile } from './importers';
+import { createPlugin } from './plugin-templates';
 import { scanPlugins } from './plugins';
 import { fillSample } from './sample';
 import { atomicWrite, ProjectStore } from './storage';
@@ -67,6 +69,7 @@ function createMain() {
       if (!a.dictionarySuggestions.length) m.push({ label: 'No suggestions', enabled: false });
       m.push({ label: 'Add to dictionary', click: () => main!.webContents.session.addWordToSpellCheckerDictionary(a.misspelledWord) }, { type: 'separator' });
     }
+    if (a.formControlType === 'none' && a.isEditable) m.push({ label: 'Synonyms and definition', click: () => send(main, 'dict:at', a.x, a.y) }, { type: 'separator' });
     m.push({ role: 'cut', enabled: a.editFlags.canCut }, { role: 'copy', enabled: a.editFlags.canCopy }, { role: 'paste', enabled: a.editFlags.canPaste }, { role: 'pasteAndMatchStyle', label: 'Paste as plain text', enabled: a.editFlags.canPaste }, { type: 'separator' }, { role: 'selectAll' });
     Menu.buildFromTemplate(m).popup({ window: main! });
   });
@@ -152,7 +155,7 @@ function openStore(s: ProjectStore) {
 const HOME = () => process.env.NIGHTQUILL_HOME || path.join(app.getPath('documents'), 'Nightquill');
 const pluginDirs = () => [res('plugins'), path.join(USER, 'plugins')];
 
-h('settings:get', () => ({ settings, version: app.getVersion() })); h('settings:set', setSettings);
+h('settings:get', () => ({ settings, version: app.getVersion() })); h('settings:set', ({ filesRoot: _own, ...patch }: Partial<Settings>) => setSettings(patch));
 h('project:create', (o: { title: string; author?: string; sample?: boolean; parent?: string }) => {
   const s = ProjectStore.create(o.parent || HOME(), o.title || 'Untitled', o.author);
   if (o.sample) { const docs = fillSample(s.project); s.saveProject(s.project); for (const id in docs) s.saveDoc(id, docs[id]); }
@@ -175,6 +178,17 @@ h('snapshot:guard', () => need().snapshot('before restore', true));
 h('dict:lookup', (w: string, hint: any) => wn.lookup(w, hint));
 h('import:pick', async () => { const r = await dialog.showOpenDialog(main!, { title: 'Import', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Documents', extensions: ['docx', 'md', 'markdown', 'txt'] }] }); return Promise.all(r.filePaths.map(importFile)); });
 
+// ---------- the Files tab: read-only, and only below the folder it shows ----------
+const filesRoot = () => (settings.filesRoot && fs.existsSync(settings.filesRoot) ? settings.filesRoot : store ? path.dirname(store.dir) : HOME());
+const near = (p: string) => { if (!inside(filesRoot(), p)) throw new Error('That is outside the folder shown in Files.'); return p; };
+h('files:root', () => ({ root: filesRoot(), picked: !!settings.filesRoot && filesRoot() === settings.filesRoot }));
+h('files:list', (dir: string) => listDir(near(dir)));
+h('files:read', (f: string) => { if (!/\.(md|markdown|txt|docx)$/i.test(f)) throw new Error('Nightquill can\u2019t read that kind of file.'); return importFile(near(f)); });
+h('files:show', (f: string) => shell.showItemInFolder(near(f)));
+h('files:project', (dir: string) => { if (!ProjectStore.isProject(near(dir))) throw new Error('That folder isn\u2019t a Nightquill project.'); return openStore(new ProjectStore(dir)); });
+h('files:pick', async () => { const r = await dialog.showOpenDialog(main!, { title: 'Show which folder?', defaultPath: filesRoot(), properties: ['openDirectory'] }); if (r.filePaths[0]) setSettings({ filesRoot: r.filePaths[0] }); return !!r.filePaths[0]; });
+h('files:reset', () => { setSettings({ filesRoot: '' }); });
+
 async function pdf(o: ExportOptions): Promise<Buffer> {
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'nightquill-')), 'print.html'); fs.writeFileSync(f, exportHtml(o));
   const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false } });
@@ -190,7 +204,9 @@ h('export:run', async (o: ExportOptions) => {
   return r.filePath;
 });
 h('export:reveal', (f: string) => { if (fs.existsSync(f)) shell.showItemInFolder(f); });
-h('plugins:list', () => scanPlugins(pluginDirs())); h('plugins:folder', () => { const d = path.join(USER, 'plugins'); fs.mkdirSync(d, { recursive: true }); return shell.openPath(d); });
+h('plugins:list', () => scanPlugins(pluginDirs())); h('plugins:guide', () => fs.readFileSync(res('plugins/README.md'), 'utf8'));
+h('plugins:create', (name: string, kind: PluginKind) => createPlugin(path.join(USER, 'plugins'), scanPlugins(pluginDirs()).map((p) => p.id), name, kind));
+h('plugins:show', (id: string) => { const p = scanPlugins(pluginDirs()).find((x) => x.id === id); if (p) return shell.openPath(p.dir); }); h('plugins:folder', () => { const d = path.join(USER, 'plugins'); fs.mkdirSync(d, { recursive: true }); return shell.openPath(d); });
 
 const aiKey = () => { try { return safeStorage.decryptString(fs.readFileSync(KEY)); } catch { return ''; } };
 let aiAbort: AbortController | null = null;

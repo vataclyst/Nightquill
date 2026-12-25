@@ -11,6 +11,9 @@ export class App {
     this.open = true; this.page = await this.app.firstWindow(); await this.page.waitForURL(/index\.html/).catch(() => {});
     if (!/index\.html/.test(this.page.url())) this.page = await this.window('index');
     this.page.on('pageerror', (e) => this.errors.push(e.message)); this.page.on('console', (m) => { if (m.type() === 'error') this.errors.push(m.text()); });
+    // The tests' pointer is simulated. Ignoring the real one stops other windows on the desktop from sending stray "mouse left" events.
+    await this.app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) w.setIgnoreMouseEvents(true); });
+    await this.page.evaluate(() => { addEventListener('mouseleave', (e) => { if (!e.relatedTarget) e.stopImmediatePropagation(); }, true); }); // the tests never leave the window
     await this.page.waitForSelector('body[data-ready]'); return this.page;
   }
   async window(name: string) { let p: Page | undefined; await expect.poll(() => (p = this.app.windows().find((w) => w.url().includes(`${name}.html`)))?.url() ?? '').toContain(name); await p!.waitForSelector('body[data-ready]'); return p!; }

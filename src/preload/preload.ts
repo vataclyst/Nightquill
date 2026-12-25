@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-const OK = /^(settings|project|doc|snapshot|dict|export|import|plugins|ai|win|tasks|yt|app):[\w-]+$/;
+const OK = /^(settings|project|doc|snapshot|dict|export|import|plugins|ai|win|tasks|yt|app|files):[\w-]+$/;
 contextBridge.exposeInMainWorld('api', {
   invoke: async (ch: string, ...a: unknown[]) => {
     if (!OK.test(ch)) throw new Error(`Blocked channel ${ch}`);

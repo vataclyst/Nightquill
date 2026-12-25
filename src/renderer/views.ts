@@ -5,7 +5,7 @@ import { move } from '../shared/tree';
 import { tags, wikilinks } from '../shared/markdown';
 import { $, add, h } from './dom';
 import { addMenu } from './binder';
-import { allDocs, node, resolveLink, root, S, section, touchTree, wordsIn, wordsOf } from './state';
+import { allDocs, isDefault, node, resolveLink, root, S, section, touchTree, wordsIn, wordsOf } from './state';
 
 export const STATUS = ['', 'Idea', 'Outline', 'First draft', 'Revised', 'Done'];
 let drag: string | null = null;
@@ -33,7 +33,7 @@ interface GN { id: string; title: string; sec: Section; x?: number; y?: number; 
 let sim: Simulation<GN, any> | null = null; const place = new Map<string, { x: number; y: number }>(); const opt = { mentions: true, orphans: true, tag: '' }; let box = { x: -500, y: -350, w: 1000, h: 700 };
 const SVG = 'http://www.w3.org/2000/svg'; const sv = (t: string, a: Record<string, any>) => { const e = document.createElementNS(SVG, t); for (const k in a) e.setAttribute(k, String(a[k])); return e; };
 export function graphData(o = opt) {
-  const docs = allDocs().filter((d) => section(d.id) !== 'research' || wikilinks(S.docs.get(d.id) ?? '').length); const ids = new Set(docs.map((d) => d.id)); const edges = new Map<string, { source: string; target: string; kind: 'link' | 'mention'; n: number }>();
+  const docs = allDocs().filter((d) => !isDefault(d.id)).filter((d) => section(d.id) !== 'research' || wikilinks(S.docs.get(d.id) ?? '').length); const ids = new Set(docs.map((d) => d.id)); const edges = new Map<string, { source: string; target: string; kind: 'link' | 'mention'; n: number }>();
   const lore = docs.filter((d) => section(d.id) !== 'manuscript' && section(d.id) !== 'research' && d.title.length > 2);
   const put = (a: string, b: string, kind: 'link' | 'mention') => { if (a === b || !ids.has(b)) return; const k = [a, b].sort().join(); const e = edges.get(k); if (e) { e.n++; if (kind === 'link') e.kind = 'link'; } else edges.set(k, { source: a, target: b, kind, n: 1 }); };
   for (const d of docs) { const t = S.docs.get(d.id) ?? ''; for (const l of wikilinks(t)) { const n = resolveLink(l); if (n) put(d.id, n.id, 'link'); } if (o.mentions) for (const l of lore) if (new RegExp(`(?<![\\p{L}\\p{N}])${l.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'iu').test(t)) put(d.id, l.id, 'mention'); }

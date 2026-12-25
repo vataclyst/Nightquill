@@ -2,7 +2,7 @@ import type { Section, TreeNode } from '../shared/types';
 import { SECTIONS } from '../shared/types';
 import { contains, docsIn, find, isRoot, move, remove, walk } from '../shared/tree';
 import { $, add, ask, h, icon, menu, toast, type Item } from './dom';
-import { newNode, node, on, rename, root, S, section, touchTree, wordsIn, wordsOf } from './state';
+import { defaultPage, hasDefaults, isDefault, newNode, node, on, rename, root, S, section, set, setDefault, starter, touchTree, wordsIn, wordsOf } from './state';
 
 const ICON: Record<Section, string> = { manuscript: 'book', characters: 'person', locations: 'place', lore: 'lore', research: 'folder', trash: 'trash' };
 let drag: string | null = null; let filter = ''; let go: (id: string) => void = () => {};
@@ -20,7 +20,7 @@ function row(n: TreeNode, depth: number): HTMLElement {
   const top = isRoot(S.project!, n.id); const sec = section(n.id)!; const kids = n.children?.length;
   const r = h('div', { class: `row${top ? ' top' : ''}${S.current === n.id ? ' on' : ''}${n.status ? ` s-${n.status.replace(/\W/g, '').toLowerCase()}` : ''}`, role: 'treeitem', tabIndex: 0, 'data-id': n.id, 'aria-level': depth + 1, 'aria-selected': S.current === n.id, 'aria-expanded': n.children ? String(!n.collapsed) : null, style: { paddingLeft: `${8 + depth * 14}px` }, draggable: !top, title: n.synopsis || null },
     h('button', { type: 'button', class: `tw${kids ? '' : ' no'}`, tabIndex: -1, 'aria-label': n.collapsed ? 'Expand' : 'Collapse', onclick: (e: Event) => { e.stopPropagation(); n.collapsed = !n.collapsed; touchTree(); } }, icon('chevron', 11)),
-    icon(top ? ICON[sec] : n.type === 'folder' ? 'folder' : sec === 'manuscript' || sec === 'trash' ? 'doc' : ICON[sec] === 'folder' ? 'doc' : ICON[sec], 14), h('span', { class: 'tt' }, n.title), h('span', { class: 'wc' }, count(n)),
+    icon(top ? ICON[sec] : n.type === 'folder' ? 'folder' : sec === 'manuscript' || sec === 'trash' ? 'doc' : ICON[sec] === 'folder' ? 'doc' : ICON[sec], 14), h('span', { class: 'tt' }, n.title), isDefault(n.id) && h('span', { class: 'dflt', role: 'img', 'aria-label': 'Default page', title: `New ${singular(sec)} pages start as a copy of this one` }, icon('pin', 12)), h('span', { class: 'wc' }, count(n)),
     sec !== 'trash' && h('button', { type: 'button', class: 'plus', tabIndex: -1, title: 'Add', 'aria-label': `Add to ${n.title}`, onclick: (e: MouseEvent) => { e.stopPropagation(); addMenu(e.currentTarget as HTMLElement, n); } }, icon('plus', 13)));
   if (!n.collapsed && n.children) r.classList.add('open');
   r.onclick = () => { if (top && sec !== 'manuscript') { if (n.collapsed) { n.collapsed = false; touchTree(); } } go(n.id); };
@@ -44,15 +44,21 @@ export function edit(id: string) {
   const end = (ok: boolean) => { if (done) return; done = true; if (ok) rename(id, i.value); draw(); focusRow(id); };
   const i = h('input', { type: 'text', value: n.title, class: 'ren', 'aria-label': 'Name', onkeydown: (e: KeyboardEvent) => { e.stopPropagation(); if (e.key === 'Enter') end(true); if (e.key === 'Escape') end(false); }, onblur: () => end(true), onclick: (e: Event) => e.stopPropagation(), ondblclick: (e: Event) => e.stopPropagation() }); tt.replaceWith(i); i.focus(); i.select();
 }
+const singular = (s: Section) => SECTIONS.find((x) => x.id === s)!.singular.toLowerCase();
+/** Makes this section's default page, ready to edit. It sits first in the section. */
+function makeDefault(sec: Section) {
+  const n = newNode('doc', `Default ${singular(sec)}`, sec, undefined, starter(sec)); const kids = root(sec).children!; kids.unshift(kids.pop()!); setDefault(sec, n.id); go(n.id);
+  toast(`Edit this page however you like. Every new ${singular(sec)} will start as a copy of it.`);
+}
 export function create(type: 'doc' | 'folder', title: string, near: TreeNode, text = '') {
+  if (S.settings.sideTab !== 'binder') set({ sideTab: 'binder' });
   const inFolder = near.type === 'folder'; const parent = inFolder ? near : find(S.project!, near.id)!.parent!; const n = newNode(type, title, parent.id, inFolder ? undefined : near.id, text);
   if (type === 'doc') go(n.id); edit(n.id); return n;
 }
 export function addMenu(a: HTMLElement | { x: number; y: number }, n: TreeNode) {
-  const sec = section(n.id)!; const def = SECTIONS.find((s) => s.id === sec)!;
-  const sheets: Partial<Record<Section, string>> = { characters: '**Role:** \n\n**Wants:** \n\n**Fears:** \n\n**Looks like:** \n', locations: '**Where:** \n\n**Feels like:** \n\n**What happened here:** \n', lore: '**Rule:** \n\n**Cost:** \n\n**Who knows:** \n' };
+  const sec = section(n.id)!; const one = singular(sec); const page = defaultPage(sec);
   menu(a, sec === 'manuscript' ? [{ label: 'New scene', icon: 'doc', run: () => create('doc', 'Untitled scene', n) }, { label: 'New chapter', icon: 'folder', run: () => create('folder', 'Untitled chapter', n) }, { label: 'New act', icon: 'folder', run: () => create('folder', 'Untitled act', root('manuscript')) }]
-    : [{ label: `New ${def.singular.toLowerCase()}`, icon: ICON[sec], run: () => create('doc', `Untitled ${def.singular.toLowerCase()}`, n, sheets[sec]) }, { label: 'New folder', icon: 'folder', run: () => create('folder', 'Untitled folder', n) }]);
+    : [{ label: `New ${one}`, icon: ICON[sec], run: () => create('doc', `Untitled ${one}`, n, starter(sec)) }, { label: 'New folder', icon: 'folder', run: () => create('folder', 'Untitled folder', n) }, '-', page ? { label: `Edit the default ${one}`, icon: 'pin', run: () => go(page.id) } : { label: `Set up a default ${one}`, icon: 'pin', run: () => makeDefault(sec) }]);
 }
 export function trash(id: string) {
   const x = find(S.project!, id); if (!x || isRoot(S.project!, id) || section(id) === 'trash') return; const i = x.parent!.children!.indexOf(x.node); const parent = x.parent!.id; const wasOpen = S.current && contains(x.node, S.current);
@@ -67,6 +73,7 @@ function ctx(at: { x: number; y: number }, n: TreeNode) {
   const top = isRoot(S.project!, n.id); const sec = section(n.id)!; const items: (Item | '-')[] = [];
   if (sec === 'trash') { if (top) items.push({ label: 'Empty trash', icon: 'trash', disabled: !n.children!.length, run: () => purge(n.children!.map((c) => c.id), 'Everything in the trash') }); else items.push({ label: 'Put back in manuscript', icon: 'back', run: () => { move(S.project!, n.id, 'manuscript', 'inside'); touchTree(); } }, { label: 'Delete for good', icon: 'trash', run: () => purge([n.id], `\u201c${n.title}\u201d`) }); return menu(at, items); }
   items.push({ label: n.type === 'folder' ? 'Open as one page' : 'Open', icon: 'page', run: () => go(n.id) }, { label: 'Add\u2026', icon: 'plus', run: () => setTimeout(() => addMenu(at, n)) });
+  if (n.type === 'doc' && hasDefaults(sec)) items.push(isDefault(n.id) ? { label: `Stop using as the default ${singular(sec)}`, icon: 'pin', run: () => setDefault(sec, null) } : { label: `Use as the default ${singular(sec)}`, icon: 'pin', run: () => { setDefault(sec, n.id); toast(`Every new ${singular(sec)} will start as a copy of \u201c${n.title}\u201d.`); } });
   if (!top) items.push('-', { label: 'Rename', hint: 'F2', run: () => edit(n.id) }, ...(n.type === 'doc' ? [{ label: 'Duplicate', run: () => { const p = find(S.project!, n.id)!.parent!; const c = newNode('doc', `${n.title} copy`, p.id, n.id, S.docs.get(n.id) ?? ''); c.synopsis = n.synopsis; touchTree(); } }] : []),
     { label: 'Move to', icon: 'folder', run: () => setTimeout(() => menu(at, [...walk(S.project!.root)].filter((x) => x.node.type === 'folder' && !contains(n, x.node.id) && x.node.id !== 'trash').map((x) => ({ label: `${'\u2003'.repeat(x.depth)}${x.node.title}`, run: () => { move(S.project!, n.id, x.node.id, 'inside'); touchTree(); } })))) }, '-', { label: 'Move to trash', icon: 'trash', hint: 'Del', run: () => trash(n.id) });
   menu(at, items);

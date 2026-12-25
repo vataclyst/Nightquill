@@ -10,10 +10,29 @@ for (const [id, name] of Object.entries(FONTS)) for (const sub of ['latin-ext', 
 }
 fs.writeFileSync('dist/fonts.css', css);
 for (const f of ['index.html', 'tasks.html', 'youtube.html', 'app.css']) fs.copyFileSync(`src/renderer/${f}`, `dist/${f}`);
-// Icon: a page of text with a lit cursor, drawn here so there is no binary to keep in the source.
-const N = 512; const px = Buffer.alloc(N * (N * 4 + 1)); const box = (x, y, w, h, r, X, Y) => { const dx = Math.max(x + r - X, 0, X - (x + w - r)), dy = Math.max(y + r - Y, 0, Y - (y + h - r)); return Math.max(0, Math.min(1, r + 0.5 - Math.hypot(dx, dy))); };
-const shapes = [[16, 16, 480, 480, 104, [30, 30, 30]], [120, 150, 272, 26, 13, [110, 110, 110]], [120, 214, 224, 26, 13, [110, 110, 110]], [120, 290, 120, 26, 13, [212, 212, 212]], [262, 254, 20, 104, 10, [224, 164, 88]]];
-for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { let c = [0, 0, 0], a = 0; for (const [sx, sy, w, h, r, col] of shapes) { const k = box(sx, sy, w, h, r, x + 0.5, y + 0.5); c = c.map((v, i) => v * (1 - k) + col[i] * k); a = Math.max(a, k); } const o = y * (N * 4 + 1) + 1 + x * 4; px[o] = c[0] / (a || 1); px[o + 1] = c[1] / (a || 1); px[o + 2] = c[2] / (a || 1); px[o + 3] = a * 255; }
+// Icon: a pixel-art orange cat, drawn here so there is no binary to keep in the source. One letter per pixel, scaled up with hard edges.
+const CAT = [
+  '................',
+  '.kk..........kk.',
+  '.kok........kok.',
+  '.kook......kook.',
+  '.kopok....kopok.',
+  '.kooookkkkooook.',
+  '.kooooddddooook.',
+  'kooooooddooooook',
+  'koogkooooookgook',
+  'koogkooooookgook',
+  'kddoollppllooddk',
+  'kooolklkklkloook',
+  'kddoolkllklooddk',
+  '.kooolllllloook.',
+  '..kkooooooookk..',
+  '....kkkkkkkk....',
+];
+const PAINT = { k: [58, 30, 16], o: [242, 140, 40], d: [196, 96, 24], l: [255, 222, 176], p: [240, 130, 140], g: [140, 226, 110] };
+if (CAT.length !== 16 || CAT.some((r) => r.length !== 16)) throw new Error('The cat must be 16 by 16');
+const N = 512; const px = Buffer.alloc(N * (N * 4 + 1));
+for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const c = PAINT[CAT[(y * 16 / N) | 0][(x * 16 / N) | 0]]; if (!c) continue; const o = y * (N * 4 + 1) + 1 + x * 4; px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255; }
 const chunk = (t, d) => { const b = Buffer.concat([Buffer.from(t), d]); const o = Buffer.alloc(b.length + 8); o.writeUInt32BE(d.length); b.copy(o, 4); o.writeUInt32BE(zlib.crc32(b), b.length + 4); return o; }; const hd = Buffer.alloc(13); hd.writeUInt32BE(N); hd.writeUInt32BE(N, 4); hd[8] = 8; hd[9] = 6;
 fs.mkdirSync('assets', { recursive: true }); fs.writeFileSync('assets/icon.png', Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', hd), chunk('IDAT', zlib.deflateSync(px)), chunk('IEND', Buffer.alloc(0))])); fs.copyFileSync('assets/icon.png', 'dist/icon.png');
 await Promise.all([

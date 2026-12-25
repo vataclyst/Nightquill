@@ -31,6 +31,8 @@ export interface Project {
   tasks: Task[];
   authorship: Record<string, AiRange[]>;
   lastOpen?: string;
+  /** The page each section's new pages are copied from. */
+  defaults?: Partial<Record<Section, string>>;
 }
 export interface OpenedProject { dir: string; project: Project; docs: Record<string, string>; warnings: string[] }
 export interface SnapshotInfo { id: string; time: string; reason: string; docs: number }
@@ -51,7 +53,9 @@ export interface Settings {
   style: { passive: boolean; filler: boolean; cliche: boolean; repeat: boolean };
   dictTrigger: 'hover' | 'alt' | 'click' | 'off'; dictDelay: number;
   spellcheck: boolean; showAuthorship: boolean;
-  binderOpen: boolean; binderWidth: number; inspectorOpen: boolean;
+  binderOpen: boolean; binderWidth: number; sideTab: 'binder' | 'files' | 'plugins';
+  /** Folder shown in the Files tab; empty means the one holding the project. Only the main process sets it. */
+  filesRoot: string; inspectorOpen: boolean;
   backupMinutes: number;
   plugins: Record<string, boolean>;
   ai: { enabled: boolean; provider: 'ollama' | 'anthropic' | 'openai'; url: string; model: string; hasKey: boolean };
@@ -65,7 +69,7 @@ export const DEFAULTS: Settings = {
   pos: { adj: false, verb: false, noun: false, adv: false, conj: false },
   style: { passive: false, filler: false, cliche: false, repeat: false },
   dictTrigger: 'hover', dictDelay: 650, spellcheck: true, showAuthorship: true,
-  binderOpen: true, binderWidth: 260, inspectorOpen: false, backupMinutes: 10,
+  binderOpen: true, binderWidth: 260, sideTab: 'binder', filesRoot: '', inspectorOpen: false, backupMinutes: 10,
   plugins: {}, ai: { enabled: false, provider: 'ollama', url: 'http://localhost:11434', model: 'llama3.2', hasKey: false },
   recent: [],
 };
@@ -74,6 +78,8 @@ export interface PluginInfo {
   dir: string; main?: string; code?: string; css?: string; error?: string;
   themes: { id: string; name: string; vars: Record<string, string> }[];
 }
+export type PluginKind = 'command' | 'synonyms' | 'theme';
+export interface FileEntry { name: string; path: string; kind: 'folder' | 'project' | 'doc' }
 export interface ExportItem { title: string; level: number; text: string; heading: boolean }
 export interface ExportOptions {
   title: string; author: string; format: 'docx' | 'pdf' | 'epub' | 'txt' | 'md';

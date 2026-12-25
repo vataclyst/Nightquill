@@ -7,7 +7,7 @@ import { toast } from './dom';
 declare global { interface Window { api: { invoke<T = any>(ch: string, ...a: unknown[]): Promise<T>; on(ch: string, cb: (...a: any[]) => void): void } } }
 export const api = window.api;
 
-type Ev = 'project' | 'tree' | 'doc' | 'selection' | 'settings' | 'save' | 'view';
+type Ev = 'plugins' | 'project' | 'tree' | 'doc' | 'selection' | 'settings' | 'save' | 'view';
 const subs = new Map<Ev, Set<(a?: any) => void>>();
 export const on = (e: Ev, f: (a?: any) => void) => { (subs.get(e) ?? subs.set(e, new Set()).get(e)!).add(f); };
 export const emit = (e: Ev, a?: any) => subs.get(e)?.forEach((f) => f(a));
@@ -66,6 +66,14 @@ export const node = (id: string | null) => (id && S.project ? find(S.project, id
 export const section = (id: string) => sectionOf(S.project!, id);
 export const allDocs = (trash = false) => S.project!.root.filter((r) => trash || r.id !== 'trash').flatMap(docsIn);
 export const resolveLink = (t: string) => { const n = byTitle(S.project!, t); return n && section(n.id) !== 'trash' ? n : null; };
+// ---------- default pages ----------
+const STARTERS: Partial<Record<Section, string>> = { characters: '**Role:** \n\n**Wants:** \n\n**Fears:** \n\n**Looks like:** \n', locations: '**Where:** \n\n**Feels like:** \n\n**What happened here:** \n', lore: '**Rule:** \n\n**Cost:** \n\n**Who knows:** \n' };
+export const hasDefaults = (s: Section | null) => !!s && s !== 'manuscript' && s !== 'trash';
+/** The page new ones in this section are copied from, if the writer has set one. */
+export const defaultPage = (s: Section | null) => { const id = s && S.project?.defaults?.[s]; return id && section(id) === s ? node(id) : null; };
+export const isDefault = (id: string) => Object.values(S.project?.defaults ?? {}).includes(id) && defaultPage(section(id))?.id === id;
+export const starter = (s: Section) => { const d = defaultPage(s); return d ? S.docs.get(d.id) ?? '' : STARTERS[s] ?? ''; };
+export function setDefault(s: Section, id: string | null) { const d = { ...S.project!.defaults }; if (id) d[s] = id; else delete d[s]; S.project!.defaults = d; touchTree(); }
 export function newNode(type: 'doc' | 'folder', title: string, parentId: string, afterId?: string, text = ''): TreeNode {
   const n: TreeNode = { id: uid(), type, title, ...(type === 'folder' ? { children: [] } : {}) }; const p = node(parentId)!; const kids = p.children!;
   const i = afterId ? kids.findIndex((k) => k.id === afterId) : -1; kids.splice(i >= 0 ? i + 1 : kids.length, 0, n); p.collapsed = false;
@@ -82,7 +90,11 @@ export function rename(id: string, title: string) {
   touchTree();
 }
 /** Set by the editor so that changes from elsewhere go through its undo history when the page is open. */
-export const bridge = { apply: (_id: string, _text: string): boolean => false };
+export const bridge = {
+  apply: (_id: string, _text: string): boolean => false,
+  /** Set by the plugin host: extra synonyms from plugins that offer them. */
+  synonyms: async (_word: string, _bases: string[]): Promise<{ from: string; words: string[] }[]> => [],
+};
 export function replaceText(id: string, text: string) { if (!bridge.apply(id, text)) setDoc(id, text); }
 export async function set(patch: Partial<Settings>) {
   S.settings = { ...S.settings, ...patch }; emit('settings');
