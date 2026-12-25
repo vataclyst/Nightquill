@@ -10,6 +10,17 @@ A quiet, dark, local-first writing studio for Windows. Electron, TypeScript and 
 
 The builds aren't code-signed, so Windows SmartScreen may warn the first time.
 
+## Screenshots
+<img width="2802" height="1706" alt="Screenshot 2026-12-25 113533" src="https://github.com/user-attachments/assets/fb2cf10e-744d-4e08-801b-5d9133fbd76c" />
+<img width="2802" height="1706" alt="Screenshot 2026-12-25 113438" src="https://github.com/user-attachments/assets/5f49895a-9d31-4771-b181-05e72b9a1179" />
+<img width="722" height="962" alt="Screenshot 2026-12-25 114227" src="https://github.com/user-attachments/assets/78885fe6-5ba2-40e8-a63b-48b1baa9724d" />
+<img width="2802" height="1706" alt="Screenshot 2026-12-25 114126" src="https://github.com/user-attachments/assets/3b39a1e9-ac0b-4ca5-b41d-c58d078ebefe" />
+<img width="2802" height="1706" alt="Screenshot 2026-12-25 113753" src="https://github.com/user-attachments/assets/afe42200-e2bf-4a4a-b008-189478973d23" />
+<img width="2802" height="1706" alt="Screenshot 2026-12-25 113417" src="https://github.com/user-attachments/assets/addd4268-a8d9-47e6-a8d0-5abee32737a4" />
+<img width="2802" height="1706" alt="Screenshot 2026-12-25 113356" src="https://github.com/user-attachments/assets/a348f9fd-1d07-45c7-b6c4-97b7d16c44d9" />
+<img width="2802" height="1706" alt="Screenshot 2026-12-25 113338" src="https://github.com/user-attachments/assets/ef75119f-f9c4-4fb8-842c-67e0e233d292" />
+<img width="2802" height="1706" alt="Screenshot 2026-12-25 113044" src="https://github.com/user-attachments/assets/655b9506-4cd3-46b3-87c3-7b9fcb4b1c05" />
+
 ## Where your work lives
 
 Each project is a folder (by default in `Documents\Nightquill`):
