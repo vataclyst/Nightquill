@@ -5,8 +5,6 @@ A quiet, dark, local-first writing studio for Windows. Electron, TypeScript and 
 ## Run it
 
 - **Install:** download `Nightquill-Setup` from the [Releases page](../../releases) and run it.
-- **No install:** download `Nightquill-Portable` from the same page.
-- **From source:** install [Node.js](https://nodejs.org), then run `npm install` and `npm start`.
 
 The builds aren't code-signed, so Windows SmartScreen may warn the first time.
 
