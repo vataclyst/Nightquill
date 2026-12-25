@@ -1,0 +1,107 @@
+{
+  "name": "nightquill",
+  "productName": "Nightquill",
+  "version": "1.0.0",
+  "description": "A quiet, dark, local-first creative writing studio.",
+  "author": "Nightquill",
+  "license": "MIT",
+  "private": true,
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "typecheck": "tsc --noEmit",
+    "test:unit": "vitest run",
+    "test:e2e": "node build.mjs && playwright test",
+    "test": "npm run typecheck && npm run test:unit && npm run test:e2e",
+    "dist": "node build.mjs && electron-builder --win"
+  },
+  "devDependencies": {
+    "@codemirror/autocomplete": "^6.20.4",
+    "@codemirror/commands": "^6.11.2",
+    "@codemirror/search": "^6.7.3",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.44.5",
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "@fontsource/courier-prime": "^5.3.1",
+    "@fontsource/eb-garamond": "^5.3.1",
+    "@fontsource/ia-writer-duo": "^5.3.1",
+    "@fontsource/ia-writer-mono": "^5.3.1",
+    "@fontsource/ia-writer-quattro": "^5.3.1",
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource/literata": "^5.3.1",
+    "@playwright/test": "^1.66.1",
+    "@types/d3-force": "^3.0.10",
+    "@types/node": "^26.6.12",
+    "@types/turndown": "^5.0.6",
+    "compromise": "^14.22.0",
+    "d3-force": "^3.0.1",
+    "docx": "^9.21.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "jszip": "^3.10.2",
+    "mammoth": "^1.13.1",
+    "turndown": "^7.2.5",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2",
+    "wink-eng-lite-web-model": "^1.8.1",
+    "wink-nlp": "^2.4.0",
+    "wordnet-db": "^3.1.14"
+  },
+  "build": {
+    "appId": "com.nightquill.studio",
+    "productName": "Nightquill",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "package.json",
+      "!node_modules"
+    ],
+    "extraResources": [
+      {
+        "from": "node_modules/wordnet-db/dict",
+        "to": "dict",
+        "filter": [
+          "data.*",
+          "index.noun",
+          "index.verb",
+          "index.adj",
+          "index.adv"
+        ]
+      },
+      {
+        "from": "plugins",
+        "to": "plugins"
+      },
+      {
+        "from": "dist/THIRD-PARTY.txt",
+        "to": "THIRD-PARTY.txt"
+      }
+    ],
+    "electronLanguages": [
+      "en-US",
+      "en-GB"
+    ],
+    "win": {
+      "icon": "assets/icon.png",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Nightquill-Setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "Nightquill-Portable-${version}.${ext}"
+    },
+    "publish": null
+  }
+}

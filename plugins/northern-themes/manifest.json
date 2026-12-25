@@ -1,0 +1,5 @@
+{ "id": "northern-themes", "name": "Northern Themes", "version": "1.0.0", "author": "Nightquill", "description": "Two more themes: Fjord and Moss. Pick them in Appearance.",
+  "themes": [
+    { "id": "fjord", "name": "Fjord", "vars": { "--bg": "#20262e", "--panel": "#262d37", "--raise": "#303946", "--fg": "#d8dee6", "--muted": "#94a1b3", "--line": "#3a4554", "--accent": "#8fbcbb", "--sel": "rgba(143,188,187,.25)" } },
+    { "id": "moss", "name": "Moss", "vars": { "--bg": "#181d18", "--panel": "#1e241e", "--raise": "#283028", "--fg": "#d2d8cc", "--muted": "#8f9a88", "--line": "#333d32", "--accent": "#b5c46a", "--sel": "rgba(181,196,106,.22)" } }
+  ] }

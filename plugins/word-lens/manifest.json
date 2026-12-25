@@ -1,0 +1,1 @@
+{ "id": "word-lens", "name": "Word Lens", "version": "1.0.0", "author": "Nightquill", "description": "Lists the words you lean on most in the current page (Ctrl+P, then \"most used\").", "main": "main.js" }

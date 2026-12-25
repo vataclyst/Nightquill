@@ -1,0 +1,1 @@
+{ "id": "curly-quotes", "name": "Curly Quotes", "version": "1.0.0", "author": "Nightquill", "description": "Turns straight quotes, triple dots and double hyphens into proper typography.", "main": "main.js" }
