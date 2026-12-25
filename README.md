@@ -42,20 +42,7 @@ Names of your characters, locations and lore light up as you write. Click one, t
 
 Each line is a paragraph. Besides the usual Markdown: `==highlight=={.blue}`, `[text]{font="Lora"}`, `<u>underline</u>`, `A line {.center}`, `[[Page|shown text]]`, `#tag`, `[^1]` and `^[inline]` footnotes, `<!-- private note -->`.
 
-## Develop
 
-| Command | Does |
-| --- | --- |
-| `npm test` | Type check, unit tests, end-to-end tests in the real app |
-| `npm run dist` | Installer and portable build in `release/` |
-
-Build installers from a short folder path (such as `C:\dev\nightquill`): the installer tool fails on paths over 260 characters.
-
-To test the packaged app: set `NQ_EXE=release/win-unpacked/Nightquill.exe`, then `npx playwright test`.
-
-`src/shared` holds pure logic (Markdown, counting, style checks), `src/main` files and windows, `src/renderer` the interface. Plugins: see [plugins/README.md](plugins/README.md).
-
-Before the first `npm test`, run `npx install-electron --no` once, or the tests all try to download Electron at the same time.
 
 ## License
 
